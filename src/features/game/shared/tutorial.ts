@@ -54,7 +54,7 @@ export function buildTutorial(rng: Rng): { ship: Ship; tutorial: Tutorial } {
 					done: (m) => !m.doors[intoP]!.open && m.doors[intoL]!.open,
 					target: { door: intoL },
 				},
-				{ text: `Scan until ${rp} lights up, then fire its valve:   motion   purge ${rp}`, done: (m) => !m.creatures[0]!.alive, target: { room: P } },
+				{ text: `WREN scans 3 rooms out: bring it beside the valve, scan until ${rp} lights up, then fire:   nav 1 ${rq}   motion   purge ${rp}`, done: (m) => !m.creatures[0]!.alive, target: { room: P } },
 				{
 					text: `Hulk clear. The data core in ${rl} is yours if you want it. Then bring everyone home:   nav all dock   and   undock`,
 					done: () => false,

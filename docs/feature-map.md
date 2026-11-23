@@ -69,9 +69,9 @@ Everything the game does, how a player reaches it, and what verifies it.
 - **The story.** Powered terminals hold the crew's logs: 15 story logs in order by depth across the Surface, the Underworks and the Bore, and 30 crew logs. `read` puts a log in the archive, which outlasts every run; 4 on the menu lists and replays it.
   - ✅ tutorial › "Reading the training terminal prints Cyberdime's briefing"
   - ✅ tutorial › "The archive keeps the briefing the tutorial's terminal gave up"
-  - ❌ story order, depth gating and never-twice are covered by unit tests (game.test.ts); no journey reads a story terminal on a campaign site.
+  - ❌ story order, depth gating and never-twice are covered by unit tests (game.test.ts), and the playthrough (`npm run playthrough`) reads story and crew terminals on generated sites, checks the order and region of every read, and checks the logs as one story (story.test.ts runs that part in `npm test`); no journey reads a story terminal on a campaign site.
 - **The ending.** Lifting off the Bore floor, site 21, asks whether to DELIVER the canisters or BROADCAST the logs; the run then goes on into the deep sectors.
-  - ❌ unit tests only (game.test.ts: the ending, the retry after a loss on site 21, the deep sectors); no journey plays 21 sites.
+  - ❌ unit tests (game.test.ts: the ending, the retry after a loss on site 21, the deep sectors), and the playthrough plays all 21 sites to the ending on the game's rules, outside the app; no journey plays 21 sites.
 - **Story text loaded only when needed.** The intro, its scene, each region's logs and the ending are separate files, fetched when first needed; only the current and next region stay in memory.
   - ✅ browser › "At the menu no story text is loaded yet, nor bundled into the main script"
   - ✅ browser › "A campaign loads the intro and the Surface, and nothing deeper"

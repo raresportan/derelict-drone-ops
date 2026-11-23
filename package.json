@@ -15,6 +15,7 @@
     "rules": "node scripts/rules.mjs",
     "test": "node --test \"scripts/**/*.test.ts\"",
     "verify": "tsx scripts/verify/run.ts",
+    "playthrough": "node scripts/verify/playthrough.ts",
     "gate": "marram gate",
     "gate:fast": "marram gate fast",
     "gate:full": "marram gate full",
