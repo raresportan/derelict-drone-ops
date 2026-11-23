@@ -117,8 +117,23 @@ function walkTo(m: Mission, c: Creature, node: number, rng: Rng): void {
 	c.path.push(spotIn(rng, m.rooms[node]!));
 }
 
+/** Whether lifeform `c` is torpid: its room is frozen, so it neither moves nor attacks until the room thaws. */
+export const torpid = (m: Mission, c: Creature): boolean => c.alive && c.node !== m.dock && m.rooms[c.node]!.cold > 0;
+
 function updateCreature(m: Mission, c: Creature, dt: number, sink: Sink, rng: Rng): void {
 	if (!c.alive) return;
+	if (torpid(m, c)) {
+		c.ph += dt * 0.08;
+		c.path = [];
+		c.hunt = 0;
+		c.think = Math.max(c.think, 0.5);
+		return;
+	}
+	const ahead = c.path[0]?.to;
+	if (ahead !== undefined && ahead !== m.dock && m.rooms[ahead]!.cold > 0) {
+		c.path = [];
+		c.think = Math.min(c.think, 1);
+	}
 	c.ph += dt;
 	c.think -= dt;
 	const prey = m.drones.filter((d) => d.alive && d.node === c.node && c.node !== m.dock).sort((a, b) => dist(a, c) - dist(b, c))[0];
@@ -209,6 +224,22 @@ export function tickMission(m: Mission, dt: number, sink: Sink, rng: Rng): boole
 		m.lure.t -= dt;
 		if (rng() < dt * 2.2) m.fx.push({ type: "ring", x: m.lure.x, y: m.lure.y, t: 0, max: 1.3 });
 		if (m.lure.t <= 0) m.lure = null;
+	}
+	for (const r of m.rooms) {
+		if (r.cold <= 0) continue;
+		r.cold = Math.max(0, r.cold - dt);
+		if (r.cold === 0) sink.log(`r${r.num} thaws. Anything torpid in there is waking.`, "warn");
+	}
+	for (const r of m.rooms) {
+		if (!r.purgeUsed) continue;
+		r.recharge -= dt;
+		if (r.recharge > 0) continue;
+		r.purgeUsed = false;
+		r.recharge = 0;
+		if (r.seen) {
+			sink.log(`Purge valve in r${r.num} recharged.`, "note");
+			sink.sound("ping");
+		}
 	}
 	for (const d of m.drones) updateDrone(m, d, dt, sink);
 	for (const c of m.creatures) updateCreature(m, c, dt, sink, rng);

@@ -98,14 +98,16 @@ const odd: string[] = [];
 let contract = 0, orientation = false, current: SiteRecord | null = null, clock = 0, lastRead: { id: string } | null = null, endingText: string[] | null = null;
 
 const want = (): Next => {
-	if (archiveComplete() && orientation && endings.length > 0) return "stop";
+	if (archiveComplete() && orientation && informedEnding()) return "stop";
 	const missingBore = crewLogs().some((l) => l.region === "bore" && !saves.logs.includes(l.id)) || !saves.logs.includes(FINAL_LOG);
 	const camp = game.campaign;
 	if (camp?.ended && missingBore && camp.jump < FINAL_SITE + DEEP_PER_CONTRACT) return "more-deep";
+	if (camp?.ended && archiveComplete() && !informedEnding()) return contract >= contracts ? "stop" : "new-contract";
 	return contract >= contracts ? "stop" : "new-contract";
 };
 const operator = new Operator(game, { note: (text) => current?.notes.push(text) }, want);
 
+const informedEnding = (): boolean => endings.some((e) => e.choice === "broadcast" && e.text.some((l) => /voices go out on every band/.test(l)));
 const archiveComplete = (): boolean => storyLogs().every((l) => saves.logs.includes(l.id)) && crewLogs().every((l) => saves.logs.includes(l.id));
 
 const stamp = (): string => {
@@ -205,7 +207,7 @@ function step(dt: number): void {
 }
 
 const finished = (): boolean => {
-	const done = archiveComplete() && orientation && endings.length > 0 && game.mode !== "mission";
+	const done = archiveComplete() && orientation && informedEnding() && game.mode !== "mission";
 	const contractOver = game.mode === "over" || (game.campaign?.ended === true && (game.mode === "drydock" || game.mode === "ending"));
 	return done || (want() === "stop" && contractOver);
 };

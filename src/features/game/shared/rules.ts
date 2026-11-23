@@ -19,6 +19,12 @@ export const MK2: Record<Module, string> = {
 	LURE: "decoy lasts 14 s and pulls from farther",
 };
 
+/** Seconds a fired purge valve takes to recharge before it can fire again. */
+export const PURGE_RECHARGE = 60;
+
+/** How long a chilled room stays frozen, and how many coolant charges the hopper carries into each boarding. */
+export const CHILL = { seconds: 30, charges: 2 } as const;
+
 /** Fuel a new campaign starts with: one for the first jump and one spare. */
 export const START_FUEL = 2;
 

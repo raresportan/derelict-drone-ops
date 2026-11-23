@@ -50,6 +50,8 @@ class Chart {
 	cells = new Set<number>();
 	snatch: { room: number; via: number; phase: "dock" | "approach" | "dash" | "grab" | "flee"; at: number } | null = null;
 	snatched = false;
+	grab: { room: number; via: number; door: number; drone: number; phase: "approach" | "enter" | "work" | "leave"; at: number } | null = null;
+	grabbed = new Set<number>();
 	sealed = false;
 	scanned = false;
 	closing = new Map<number, number>();
@@ -234,12 +236,13 @@ export class Operator {
 	#plan(c: Chart): string | null {
 		const m = c.m;
 		if (!c.scanned) return m.drones[0]!.alive && m.motionCd === 0 ? "motion" : null;
+		if (c.grab !== null) return this.#grab(c) ?? null;
 		if (c.snatch !== null) return this.#snatch(c) ?? null;
 		if (c.trap !== null) {
 			const step = this.#trapStep(c, c.trap);
 			if (step !== null) return step;
 		}
-		const timeUp = m.t > 540 || c.leaving;
+		const timeUp = m.t > 900 || c.leaving;
 		const work = this.#work(c, timeUp);
 		if (work !== null) return work;
 		if (timeUp) return this.#home(c);
@@ -248,7 +251,7 @@ export class Operator {
 		if (explore !== null) return explore === WAIT ? null : explore;
 		const busy = [...c.jobs.values()].some((j) => j.purpose !== "home" && j.purpose !== "park") || m.drones.some((d) => d.alive && (d.state === "GATHERING" || d.state === "READING"));
 		if (busy) return null;
-		return this.#snatch(c) ?? this.#home(c);
+		return this.#grab(c) ?? (m.coolant > 0 ? null : this.#snatch(c)) ?? this.#home(c);
 	}
 
 	#settleJobs(c: Chart): void {
@@ -267,6 +270,7 @@ export class Operator {
 		for (const d of m.drones) {
 			if (!d.alive || d.node === m.dock || !s.visible.has(d.node)) continue;
 			if (d.id === 2 && c.snatch !== null) continue;
+			if (c.grab !== null && c.grab.drone === d.id && m.rooms[d.node]!.cold > 0) continue;
 			const job = c.jobs.get(d.id);
 			if (job?.purpose === "home" && d.path.length > 0) continue;
 			this.events.note(`${d.name} met a lifeform in ${roomName(m, d.node)} and fell back to the dock.`);
@@ -281,6 +285,7 @@ export class Operator {
 		for (const [i, door] of m.doors.entries()) {
 			if (!door.open || door.air) continue;
 			if (trap !== null && (trap.corridor.includes(door.a) || trap.corridor.includes(door.b))) continue;
+			if (c.grab !== null && c.grab.door === i) continue;
 			if ((c.closing.get(i) ?? -9) > m.t - 1.2) continue;
 			const ok = (n: number) => n === m.dock || (c.clear.has(n) && !c.lair.has(n));
 			const hot = (n: number) => n !== m.dock && m.rooms[n]!.seen && m.rooms[n]!.rad;
@@ -479,9 +484,9 @@ export class Operator {
 	/** Picks a lifeform on the edge to lure into a valve room, when there's a valve, a corridor and somewhere for BUOY to hide. */
 	#planTrap(c: Chart): string | null {
 		const m = c.m, wren = m.drones[0]!, buoy = m.drones[2]!;
-		if (!wren.alive || !buoy.alive || buoy.hull < 40 || m.t > 420) return null;
+		if (!wren.alive || !buoy.alive || buoy.hull < 40 || m.t > 780) return null;
 		const range = wren.mk2 ? 5 : 3, lureReach = buoy.mk2 ? 8 : 5, longest = lureReach;
-		const valves = m.rooms.map((_, i) => i).filter((i) => this.#passable(c, i) && m.rooms[i]!.seen && m.rooms[i]!.purge && !m.rooms[i]!.purgeUsed && !m.rooms[i]!.rad);
+		const valves = m.rooms.map((_, i) => i).filter((i) => this.#passable(c, i) && m.rooms[i]!.seen && m.rooms[i]!.purge && !m.rooms[i]!.rad);
 		const holds = m.rooms.map((_, i) => i).filter((i) => !valves.includes(i) && this.#spareRoom(c, i));
 		let best: (Trap & { k: number }) | null = null;
 		for (const lair of c.lair) {
@@ -509,18 +514,19 @@ export class Operator {
 				if (doors.length > longest) continue;
 				const airlock = m.doors.findIndex((d) => d.air), home = corridor.indexOf(m.start);
 				if (home > 0 && home < corridor.length - 1) {
-					const k = doors.length * 3 + (hold ? 4 : 0) + 2;
+					const k = doors.length * 3 + (hold ? 4 : 0) + 2 + (m.rooms[valve]!.purgeUsed ? m.rooms[valve]!.recharge / 10 : 0);
 					if (k < (best?.k ?? Infinity)) best = { lair, valve, hold, corridor, doors, refuge: m.dock, exit: airlock, phase: "clear", at: m.t, started: m.t, tries: 0, purged: false, k };
 				}
 				for (const link of m.adj[valve]!) {
 					if (corridor.includes(link.to) || !this.#passable(c, link.to) || (link.to !== m.dock && m.rooms[link.to]!.rad)) continue;
 					if (!reach(m, link.to, range).has(valve)) continue;
-					const k = doors.length * 3 + (hold ? 4 : 0) + this.#cost(c, buoy.node, link.to) + this.#cost(c, wren.node, link.to);
+					const k = doors.length * 3 + (hold ? 4 : 0) + (m.rooms[valve]!.purgeUsed ? m.rooms[valve]!.recharge / 10 : 0) + this.#cost(c, buoy.node, link.to) + this.#cost(c, wren.node, link.to);
 					if (k < Infinity && k < (best?.k ?? Infinity)) best = { lair, valve, hold, corridor, doors, refuge: link.to, exit: link.door, phase: "clear", at: m.t, started: m.t, tries: 0, purged: false, k };
 				}
 			}
 		}
 		if (best === null) return null;
+		if (!best.hold && m.rooms[best.valve]!.purgeUsed) return WAIT;
 		const { k: _, ...trap } = best;
 		c.traps.set(trap.lair, (c.traps.get(trap.lair) ?? 0) + 1);
 		c.trap = trap;
@@ -676,6 +682,88 @@ export class Operator {
 	#endTrap(c: Chart, t: Trap, why: string): string | null {
 		this.events.note(`Trap on ${roomName(c.m, t.lair)} abandoned: ${why}.`);
 		t.phase = "check";
+		return null;
+	}
+
+	/**
+	 * Chill and grab: freeze a lair next to the known rooms, slip a drone in past the torpid lifeform to read its
+	 * terminal and take what's there, and shut the door on the way out before the room thaws.
+	 */
+	#grab(c: Chart): string | null {
+		const m = c.m;
+		if (c.grab === null) {
+			if (m.coolant <= 0 || m.t > 820) return null;
+			const depth = reach(m, m.start, 99);
+			let best: { room: number; via: number; door: number; drone: number; k: number } | null = null;
+			for (const room of c.lair) {
+				if (c.grabbed.has(room)) continue;
+				const r = m.rooms[room]!;
+				if (r.seen && r.terminal?.read !== false && r.items.length === 0) continue;
+				for (const link of m.adj[room]!) {
+					if (link.to === m.dock || !this.#passable(c, link.to) || m.rooms[link.to]!.rad) continue;
+					for (const id of [2, 3, 1]) {
+						const d = m.drones[id - 1]!;
+						if (!this.#idle(c, d) || d.hull < 50) continue;
+						const cost = this.#cost(c, d.node, link.to);
+						const k = (depth.get(room) ?? 0) * 10 - cost - (id === 2 ? 0 : 2);
+						if (cost < Infinity && k > (best?.k ?? -Infinity)) best = { room, via: link.to, door: link.door, drone: id, k };
+					}
+				}
+			}
+			if (best === null) return null;
+			c.grabbed.add(best.room);
+			c.grab = { room: best.room, via: best.via, door: best.door, drone: best.drone, phase: "approach", at: m.t };
+			this.events.note(`Chill and grab: freeze ${roomName(m, best.room)} and send ${m.drones[best.drone - 1]!.name} in past what's there.`);
+		}
+		const g = c.grab, d = m.drones[g.drone - 1]!, r = m.rooms[g.room]!, door = m.doors[g.door]!;
+		const done = (why: string): null => {
+			this.events.note(`${d.name} ${why} in ${roomName(m, g.room)}.`);
+			c.grab = null;
+			c.jobs.delete(d.id);
+			return null;
+		};
+		if (!d.alive) return done("was lost");
+		switch (g.phase) {
+			case "approach":
+				if (d.node === g.via && d.path.length === 0) {
+					g.phase = "enter";
+					g.at = m.t;
+					return `chill ${roomName(m, g.room)}; open ${door.name}; nav ${d.id} ${roomName(m, g.room)}`;
+				}
+				if (d.path.length > 0) return null;
+				return this.#send(c, d, g.via, "op") ?? done("couldn't get next to the lair");
+			case "enter":
+				if (r.cold < 6) {
+					g.phase = "leave";
+					return `nav ${d.id} ${roomName(m, g.via)}`;
+				}
+				if (d.node !== g.room || d.path.length > 0) return null;
+				g.phase = "work";
+				return this.#grabWork(c, d, g.room);
+			case "work": {
+				if (d.state === "READING" || d.state === "GATHERING") {
+					if (r.cold < 3) {
+						g.phase = "leave";
+						return `nav ${d.id} ${roomName(m, g.via)}`;
+					}
+					return null;
+				}
+				const next = r.cold > 6 ? this.#grabWork(c, d, g.room) : null;
+				if (next !== null) return next;
+				g.phase = "leave";
+				return `nav ${d.id} ${roomName(m, g.via)}`;
+			}
+			case "leave":
+				if (d.node !== g.via || d.path.length > 0) return d.path.length > 0 || d.node === g.via ? null : `${door.open ? "" : `open ${door.name}; `}nav ${d.id} ${roomName(m, g.via)}`;
+				if (door.open) return `close ${door.name}`;
+				return done(r.terminal?.read === true || r.items.length === 0 ? "got in and out" : "ran out of cold");
+		}
+	}
+
+	#grabWork(c: Chart, d: Drone, room: number): string | null {
+		const r = c.m.rooms[room]!;
+		if (r.terminal?.read === false) return `read ${d.id}`;
+		if (r.items.length > 0) return `gather ${d.id}`;
 		return null;
 	}
 

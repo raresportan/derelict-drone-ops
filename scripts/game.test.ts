@@ -1,7 +1,7 @@
 // The game's modes, rules and saves, played through commands on its own clock: run with npm test.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askedCommand, type Best, type Campaign, CAST_OFF, DELIVERY_PAY, difficulty, FINAL_SITE, findPath, Game, type LogKind, PRICE, lureReach, READ_SECONDS, roomThreat, type SaveStore, seeded, type Sink, type Sound, START_FUEL, SUSPECT_SECONDS, type Typing } from "../src/features/game/shared/index.ts";
+import { askedCommand, type Best, type Campaign, CAST_OFF, DELIVERY_PAY, difficulty, FINAL_SITE, findPath, Game, type LogKind, CHILL, PRICE, PURGE_RECHARGE, lureReach, torpid, READ_SECONDS, roomThreat, type SaveStore, seeded, type Sink, type Sound, START_FUEL, SUSPECT_SECONDS, type Typing } from "../src/features/game/shared/index.ts";
 import { mix } from "../src/features/console/client/soundscape.ts";
 
 class Recorder implements Sink {
@@ -340,17 +340,17 @@ test("drones can be renamed in a boarding or at the drydock, the name answers co
 	assert.deepEqual(saves.campaign()!.drones.map((d) => d.name), ["KESTREL", "OX-9", "BUOY"], "the drydock saves the names");
 });
 
-test("in orientation a valve fired on an empty room recharges; in a contract it is spent", () => {
+test("in orientation a valve fired on an empty room recharges at once", () => {
 	const { game, sink } = setup();
 	game.command("1");
 	const m = game.mission!, valve = m.rooms.findIndex((r, i) => r.purge && !m.creatures.some((c) => c.node === i));
 	m.rooms[valve]!.seen = true;
 	game.command(`purge r${m.rooms[valve]!.num}`);
 	assert.equal(m.rooms[valve]!.purgeUsed, false);
-	assert.ok(sink.saw(/Training valves recharge/));
+	assert.ok(sink.saw(/Training valves recharge at once/));
 });
 
-test("a purge kills every lifeform in its room, once", () => {
+test("a purge kills every lifeform in its room, then the valve recharges", () => {
 	const { game, sink } = setup();
 	game.command("2");
 	const m = game.mission!;
@@ -360,7 +360,55 @@ test("a purge kills every lifeform in its room, once", () => {
 	game.command(`purge r${room.num}`);
 	assert.ok(m.creatures.filter((c) => c.node === lair).every((c) => !c.alive));
 	game.command(`purge r${room.num}`);
-	assert.ok(sink.saw(/valve already spent/));
+	assert.ok(sink.saw(/valve recharging — ready in 60 s/));
+	run(game, PURGE_RECHARGE - 1);
+	assert.equal(room.purgeUsed, true, "still recharging a second before it's ready");
+	run(game, 1.5);
+	assert.equal(room.purgeUsed, false);
+	assert.ok(sink.saw(new RegExp(`Purge valve in r${room.num} recharged`)));
+	game.command(`purge r${room.num}`);
+	assert.ok(sink.saw(new RegExp(`PURGE r${room.num}: 0 biological signatures`)));
+});
+
+test("chill freezes a room next to a drone: lifeforms there go torpid and harmless until it thaws", () => {
+	const { game, sink } = setup();
+	game.command("2");
+	const m = game.mission!, c = m.creatures[0]!, lair = c.node, room = m.rooms[lair]!;
+	for (const other of m.creatures.slice(1)) other.alive = false;
+	game.command(`chill r${room.num}`);
+	assert.ok(sink.saw(/no drone in it or next to it/), "a drone must be in or beside the room");
+	const wren = m.drones[0]!;
+	Object.assign(wren, { node: lair, x: c.x + 0.3, y: c.y, path: [], state: "IDLE" });
+	game.command(`chill r${room.num}`);
+	assert.equal(m.coolant, CHILL.charges - 1);
+	assert.ok(torpid(m, c));
+	run(game, CHILL.seconds - 1);
+	assert.equal(wren.hull, 100, "a torpid lifeform doesn't touch the drone beside it");
+	assert.ok(sink.saw(/vents coolant into r/));
+	run(game, 2);
+	assert.ok(sink.saw(new RegExp(`r${room.num} thaws`)));
+	assert.ok(!torpid(m, c));
+	run(game, 2);
+	assert.ok(wren.hull < 100, "once the room thaws the lifeform wakes and attacks");
+});
+
+test("lifeforms won't walk into a frozen room, and coolant runs out", () => {
+	const { game, sink } = setup();
+	game.command("2");
+	const m = game.mission!, c = m.creatures[0]!;
+	const next = m.adj[c.node]!.find((l) => l.to !== m.dock)!;
+	m.doors[next.door]!.open = true;
+	const moth = m.drones[1]!;
+	Object.assign(moth, { node: next.to, path: [], state: "IDLE", ...{ x: m.rooms[next.to]!.cx, y: m.rooms[next.to]!.cy } });
+	game.command(`chill r${m.rooms[next.to]!.num}`);
+	for (let t = 0; t < CHILL.seconds - 2; t += 0.05) {
+		game.tick(0.05);
+		assert.notEqual(c.node, next.to, "the lifeform stays out of the frozen room");
+	}
+	game.command(`chill r${m.rooms[next.to]!.num}`);
+	game.command(`chill r${m.rooms[next.to]!.num}`);
+	assert.equal(m.coolant, 0);
+	assert.ok(sink.saw(/Coolant spent/));
 });
 
 async function settle(game: Game): Promise<void> {

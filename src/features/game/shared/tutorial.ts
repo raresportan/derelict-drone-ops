@@ -1,5 +1,6 @@
 import type { Rng } from "./rng.ts";
-import { TUTORIAL_DIFFICULTY } from "./rules.ts";
+import { CHILL, TUTORIAL_DIFFICULTY } from "./rules.ts";
+import { SUSPECT_SECONDS } from "./sim.ts";
 import { BRIEFING } from "./story.ts";
 import type { Campaign, Ship, Tutorial } from "./types.ts";
 import { findPath, generate, newCreature, spotIn } from "./world.ts";
@@ -20,8 +21,13 @@ export function buildTutorial(rng: Rng): { ship: Ship; tutorial: Tutorial } {
 		if (P === N) continue;
 		rN.items.push({ ...spotIn(rng, rN), v: 1, kind: "scrap" }, { ...spotIn(rng, rN), v: 1, kind: "scrap" });
 		rN.terminal = { log: BRIEFING.id, story: false, read: false };
-		const spare = ship.rooms.map((_, i) => i).find((i) => i !== N && i !== L && i !== S);
-		if (spare !== undefined) ship.rooms[spare]!.items.push({ ...spotIn(rng, ship.rooms[spare]!), v: 1, kind: "fuel" });
+		const used = new Set([S, N, L, P, Q, ...way.map((link) => link.to)]);
+		const G = ship.rooms.map((_, i) => i).filter((i) => !used.has(i)).sort((a, b) => ship.adj[a]!.length - ship.adj[b]!.length)[0];
+		if (G === undefined) continue;
+		const nextToG = ship.adj[G]!.filter((link) => link.to !== ship.dock && link.to !== L && link.to !== P).sort((a, b) => ship.depth[a.to]! - ship.depth[b.to]!)[0];
+		if (nextToG === undefined) continue;
+		const A = nextToG.to, rG = ship.rooms[G]!, rA = ship.rooms[A]!;
+		rG.items.push({ ...spotIn(rng, rG), v: 1, kind: "fuel" });
 		rL.items.push({ ...spotIn(rng, rL), v: 3, kind: "core" });
 		rL.purge = true;
 		rP.purge = true;
@@ -29,6 +35,9 @@ export function buildTutorial(rng: Rng): { ship: Ship; tutorial: Tutorial } {
 		const rs = `r${ship.rooms[S]!.num}`, rn = `r${rN.num}`, dn = ship.doors[next.door]!.name, rl = `r${rL.num}`;
 		const rp = `r${rP.num}`, rq = `r${ship.rooms[Q]!.num}`, dqp = ship.doors[intoP]!.name, dlp = ship.doors[intoL]!.name;
 		const toP = way.slice(0, -1).map((link) => ship.doors[link.door]!.name).filter((name) => name !== dn);
+		const opened = new Set([dn, ...toP, dlp]);
+		const toA = (findPath(ship, S, A, { open: false, noDock: true }) ?? []).map((link) => ship.doors[link.door]!.name).filter((name) => !opened.has(name));
+		const rg = `r${rG.num}`, ra = `r${rA.num}`, dg = ship.doors[nextToG.door]!.name, intoG = nextToG.door;
 		const tutorial: Tutorial = {
 			i: 0,
 			steps: [
@@ -56,7 +65,25 @@ export function buildTutorial(rng: Rng): { ship: Ship; tutorial: Tutorial } {
 				},
 				{ text: `WREN scans 3 rooms out: bring it beside the valve, scan until ${rp} lights up, then fire:   nav 1 ${rq}   motion   purge ${rp}`, done: (m) => !m.creatures[0]!.alive, target: { room: P } },
 				{
-					text: `Hulk clear. The data core in ${rl} is yours if you want it. Then bring everyone home:   nav all dock   and   undock`,
+					text: `Something crawled out of the ducts into ${rg}, onto the fuel cell, and there's no valve there. Freeze it instead. First bring MOTH next door:   ${toA.length > 0 ? `open ${toA.join(" ")}   ` : ""}nav 2 ${ra}`,
+					done: (m) => m.drones[1]!.node === A && m.drones[1]!.path.length === 0,
+					target: { room: A },
+					begin: (m) => {
+						m.creatures.push(newCreature(rng, spotIn(rng, rG), G));
+						m.suspect.set(G, SUSPECT_SECONDS);
+						return ` MOTION ALERT: SOMETHING CAME UP THROUGH THE DUCTS INTO ${rg.toUpperCase()} `;
+					},
+				},
+				{
+					text: `Lifeforms hunt heat. Vent coolant into ${rg} and it goes torpid for ${CHILL.seconds} s, so MOTH can walk right in:   chill ${rg}   open ${dg}   nav 2 ${rg}`,
+					done: (m) => m.drones[1]!.node === G && m.drones[1]!.path.length === 0,
+					target: { room: G },
+				},
+				{ text: "It can't move while the room is frozen. Take the cell:   gather 2", done: (m) => m.drones[1]!.fuel > 0, target: null },
+				{ text: `Out before ${rg} thaws:   nav 2 ${ra}`, done: (m) => m.drones[1]!.node === A && m.drones[1]!.path.length === 0, target: { room: A } },
+				{ text: `Shut it in before it wakes. Closed doors hold them:   close ${dg}`, done: (m) => !m.doors[intoG]!.open, target: { door: intoG } },
+				{
+					text: `Hulk done. The data core in ${rl} is yours if you want it. Then bring everyone home:   nav all dock   and   undock`,
 					done: () => false,
 					target: { room: L },
 				},

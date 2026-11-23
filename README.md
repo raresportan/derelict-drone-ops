@@ -20,7 +20,7 @@ npm start
 - **The story**: powered terminals hold the crew's logs. `read` one with a drone beside it: 15 story logs turn up in order as you go deeper, and 30 crew logs are shuffled across the sites. Every log you read goes into the **Archive (4)**, which outlasts losing a run. Lifting off from site 21, the Bore floor, ends the story with a choice; after that the run goes on into the deep sectors.
 - Progress saves automatically at the drydock. **Continue (3)** resumes from there. In the app, saves go to a file in your user data folder; in the browser, to local storage.
 
-Mission commands: `nav 1 2 r5`, `open d3`, `close d3`, `gather 2`, `read 2`, `motion`, `lure 3`, `purge r7`, `stop all`, `status`, `undock`, `help`. F1–F9 run the commands shown in the key row. Tab completes words, `;` chains commands, and `'` toggles map labels.
+Mission commands: `nav 1 2 r5`, `open d3`, `close d3`, `gather 2`, `read 2`, `motion`, `lure 3`, `purge r7`, `chill r7`, `stop all`, `status`, `undock`, `help`. F1–F9 run the commands shown in the key row. Tab completes words, `;` chains commands, and `'` toggles map labels.
 
 ## Develop
 

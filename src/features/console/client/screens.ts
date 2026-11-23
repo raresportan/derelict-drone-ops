@@ -1,4 +1,4 @@
-import { difficulty, type Drone, type DroneSpec, FINAL_SITE, type Game, MK2, type Mission, PRICE, regionOf, type Room, lureReach, roomThreat, siteName } from "../../game/shared/index.ts";
+import { difficulty, type Drone, type DroneSpec, FINAL_SITE, type Game, MK2, type Mission, PRICE, PURGE_RECHARGE, regionOf, type Room, lureReach, roomThreat, siteName, torpid } from "../../game/shared/index.ts";
 import { drawDrone } from "./drone-art.ts";
 import { alpha, C } from "./palette.ts";
 
@@ -221,6 +221,7 @@ export class Screens {
 			ctx.setLineDash([]);
 		}
 		this.#plain();
+		if (r.cold > 0) this.#frost(r, x, y, w, h);
 		if (!r.seen) return;
 		if (r.rad) {
 			const pulse = 0.55 + 0.45 * Math.sin(m.t * 4);
@@ -235,6 +236,12 @@ export class Screens {
 			ctx.arc(px, py, S * 0.3, 0, 7);
 			ctx.stroke();
 			ctx.setLineDash([]);
+			if (r.purgeUsed) {
+				this.#glow(C.mid, 4);
+				ctx.beginPath();
+				ctx.arc(px, py, S * 0.3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - r.recharge / PURGE_RECHARGE));
+				ctx.stroke();
+			}
 			this.#plain();
 			if (!r.purgeUsed) this.#text("P", px, py + 1, C.mid, Math.max(9, S * 0.32), { blur: 4 });
 		}
@@ -478,10 +485,10 @@ export class Screens {
 		this.#effects(m);
 		for (const c of m.creatures) {
 			if (!c.alive || !c.vis) continue;
-			const x = this.#X(c.x), y = this.#Y(c.y), z = this.#scale * 0.34;
-			ctx.fillStyle = C.hot;
+			const x = this.#X(c.x), y = this.#Y(c.y), z = this.#scale * 0.34, still = torpid(m, c);
+			ctx.fillStyle = still ? alpha(C.hot, 0.45) : C.hot;
 			ctx.shadowColor = C.hot;
-			ctx.shadowBlur = 18;
+			ctx.shadowBlur = still ? 4 : 18;
 			ctx.beginPath();
 			for (let i = 0; i < 14; i++) {
 				const a = (i / 14) * Math.PI * 2 + c.ph * 0.7, rr = z * (i % 2 ? 0.55 : 1) * (1 + 0.12 * Math.sin(c.ph * 9 + i));
@@ -500,6 +507,33 @@ export class Screens {
 			this.#inverse(m.end === "undock" ? "UNDOCKED" : "SIGNAL LOST", this.#w / 2, this.#h / 2 - fs * 0.3, m.end === "undock" ? C.n : C.hot, fs);
 			this.#text(`+${m.bank.scrap} SCRAP · +${m.bank.fuel} FUEL`, this.#w / 2, this.#h / 2 + fs, C.hi, Math.max(12, Math.min(16, this.#w / 50)), { blur: 8 });
 		}
+	}
+
+	/** A frozen room: a fading crosshatch of frost over the floor, and how long until it thaws. */
+	#frost(r: Room, x: number, y: number, w: number, h: number): void {
+		const ctx = this.#ctx, fade = Math.min(1, r.cold / 6), step = Math.max(6, this.#scale * 0.55);
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(x, y, w, h);
+		ctx.clip();
+		ctx.lineWidth = 1;
+		ctx.strokeStyle = alpha(C.hi, 0.22 * fade);
+		ctx.beginPath();
+		for (let k = -h; k < w; k += step) {
+			ctx.moveTo(x + k, y + h);
+			ctx.lineTo(x + k + h, y);
+			ctx.moveTo(x + k, y);
+			ctx.lineTo(x + k + h, y + h);
+		}
+		ctx.stroke();
+		ctx.restore();
+		ctx.lineWidth = 1.4;
+		ctx.setLineDash([2, 3]);
+		this.#glow(alpha(C.hi, 0.75 * fade), 10);
+		ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
+		ctx.setLineDash([]);
+		this.#plain();
+		this.#text(`FROZEN ${Math.ceil(r.cold)}s`, x + w / 2, y + 10, alpha(C.hi, 0.85 * fade), Math.max(9, Math.min(12, w * 0.12)), { blur: 6 });
 	}
 
 	#starfield(streak: boolean): void {

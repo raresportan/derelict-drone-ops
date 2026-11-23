@@ -1,7 +1,7 @@
 import { ALIAS, missionCommand } from "./commands.ts";
 import { drydockCommand } from "./drydock.ts";
 import type { Rng } from "./rng.ts";
-import { baseDrones, difficulty, PRICE, START_FUEL, specOf, TUTORIAL_DIFFICULTY } from "./rules.ts";
+import { baseDrones, CHILL, difficulty, PRICE, START_FUEL, specOf, TUTORIAL_DIFFICULTY } from "./rules.ts";
 import { dockDrones, tickMission } from "./sim.ts";
 import {
 	BRIEFING, type EndingText, FINAL_LOG, FINAL_SITE, type IntroScene, type IntroText, loadEnding, loadIntro, loadRegion, type Log, type RegionId, type RegionText,
@@ -24,7 +24,7 @@ const FKEYS: Record<Mode, readonly FKey[]> = {
 };
 
 const WORDS: Record<Mode, readonly string[]> = {
-	mission: ["nav", "open", "close", "gather", "read", "motion", "lure", "purge", "rename", "stop", "status", "undock", "labels", "sound", "clear", "help", "menu"],
+	mission: ["nav", "open", "close", "gather", "read", "motion", "lure", "purge", "chill", "rename", "stop", "status", "undock", "labels", "sound", "clear", "help", "menu"],
 	drydock: ["repair", "rebuild", "upgrade", "rename", "buy", "hop", "archive", "status", "sound", "clear", "help", "menu", "armour", "thrust", "mk2", "fuel", "all"],
 	menu: ["orientation", "contract", "resume", "archive", "data", "sound", "clear"],
 	intro: ["skip", "sound"],
@@ -141,6 +141,11 @@ export class Game {
 				this.sink.log(`✓ ${step.text.split("   ")[0]}`, "ok");
 				this.sink.sound("ping");
 				t.i++;
+				const news = t.steps[t.i]!.begin?.(m);
+				if (news !== undefined) {
+					this.sink.log(news, "alarm");
+					this.sink.sound("alarm");
+				}
 			}
 		}
 	}
@@ -413,7 +418,7 @@ export class Game {
 
 	#board(ship: Ship, o: Difficulty, specs: readonly DroneSpec[], name: string, site: number, tutorial: Tutorial | null): Mission {
 		const drones: Drone[] = specs.map((s) => ({ ...s, x: 0, y: 0, node: ship.dock, path: [], state: "DOCKED", cargo: 0, fuel: 0, gather: 0, gatherFor: 0, dir: 0, hit: 0, dest: null, wreck: false }));
-		const m: Mission = { ...ship, o, ship: name, site, reads: [], drones, bank: { scrap: 0, fuel: 0 }, t: 0, fx: [], lure: null, motionCd: 0, suspect: new Map(), end: null, undockArm: false, menuArm: false, scanned: false, tutorial };
+		const m: Mission = { ...ship, o, ship: name, site, reads: [], drones, bank: { scrap: 0, fuel: 0 }, t: 0, fx: [], lure: null, motionCd: 0, suspect: new Map(), coolant: CHILL.charges, end: null, undockArm: false, menuArm: false, scanned: false, tutorial };
 		dockDrones(m);
 		this.mission = m;
 		this.#pending = null;

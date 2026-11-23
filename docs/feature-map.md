@@ -8,12 +8,13 @@ Everything the game does, how a player reaches it, and what verifies it.
 - **A screen that fits.** The schematic fills its window once the tube has warmed up, and every control can be clicked where it's drawn.
   - ✅ boots › "The map fills its window, measured after the warm-up"
   - ✅ boots › "Every control can be clicked where it's drawn"
-- **Terminal orientation.** Type 1; the SCT-7 operator manual on a simulated hulk, where a highlighted line gives one order at a time (moving, doors, the scan, gathering, reading, then luring the hulk's lifeform into a valve room and purging it), and each step moves on once it's done. Undocking the hulk leads to a simulated drydock (status, an MK2 upgrade, a spare fuel cell), and hopping from there ends it and marks it done on the menu. Nothing bought there is saved.
+- **Terminal orientation.** Type 1; the SCT-7 operator manual on a simulated hulk, where a highlighted line gives one order at a time (moving, doors, the scan, gathering, reading, then luring the hulk's lifeform into a valve room and purging it, and chilling a second one that crawls out of the ducts so MOTH can walk past it, take a fuel cell and shut it in), and each step moves on once it's done. Undocking the hulk leads to a simulated drydock (status, an MK2 upgrade, a spare fuel cell), and hopping from there ends it and marks it done on the menu. Nothing bought there is saved.
   - ✅ tutorial › "The tutorial starts at its first step"
   - ✅ tutorial › "Doing step ${step} moves on to step ${step + 1}"
   - ✅ tutorial › "All three drones come home"
   - ✅ tutorial › "The decoy drew the lifeform into the valve room, and the purge killed it"
-  - ✅ tutorial › "Undocking the hulk opens the simulated drydock at step 13"
+  - ✅ tutorial › "Chilling froze the lifeform in the duct room, and MOTH walked in and took its fuel cell"
+  - ✅ tutorial › "Undocking the hulk opens the simulated drydock at step 18"
   - ✅ tutorial › "Drydock step ${step} moves on to step ${step + 1}"
   - ✅ tutorial › "The drydock lesson bought MOTH's MK2 and a spare fuel cell"
   - ✅ tutorial › "Hopping ends orientation and returns to the menu, marked done"
@@ -30,7 +31,7 @@ Everything the game does, how a player reaches it, and what verifies it.
   - ❌ the other scenes are checked by eye on screenshots; no journey reads their pixels. The interference's timing is unit tested (cam.test.ts), its look by eye.
 - **Background sound.** With sound on, a boarding has a low hull hum and the odd creak, servos while drones move, a grinding clank while one gathers, data chirps while one reads, crackle in time with the cams' interference, and a motion-tracker beep that quickens and rises as a drone nears a seen or suspected lifeform.
   - ❌ the mix is unit tested (game.test.ts) and the app was played once with sound on and no errors; no journey hears audio.
-- **Lifeforms and hazards.** Lifeforms hunt drones through open doors, closed doors stop them, purge valves kill them, radiation wears hulls down. On the map a room with a lifeform in sight is red, and a room where one was sensed (a motion contact, or a lifeform that slipped out of sight) is reddish, fading over 25 seconds unless a drone looks in first. While BUOY's decoy sounds, the rooms it can be heard in, through open doors and within its reach, pulse orange outward from BUOY; a closed door stops it there.
+- **Lifeforms and hazards.** Lifeforms hunt drones through open doors, closed doors stop them, purge valves kill everything in their room and then recharge for 60 seconds (the map draws the recharge as a filling ring), CHILL vents coolant into a drone's room or the next one (2 charges a boarding) so lifeforms there go torpid for 30 seconds, harmless and still, and won't walk into it (the map frosts the room and counts down the thaw), radiation wears hulls down. On the map a room with a lifeform in sight is red, and a room where one was sensed (a motion contact, or a lifeform that slipped out of sight) is reddish, fading over 25 seconds unless a drone looks in first. While BUOY's decoy sounds, the rooms it can be heard in, through open doors and within its reach, pulse orange outward from BUOY; a closed door stops it there.
   - ✅ fight › "The lair is shut off: no open route to it"
   - ✅ fight › "A lifeform is detected once MOTH shares its room"
   - ✅ fight › "The lair glows red on the map while MOTH sees the lifeform"
@@ -41,6 +42,7 @@ Everything the game does, how a player reaches it, and what verifies it.
   - ✅ fight › "With the lair seen empty, no room stays red"
   - ❌ the decoy's reach is unit tested (game.test.ts) and checked by eye on screenshots; no journey reads it off the map.
   - ✅ fight › "WREN, sent in after the purge, finds the lair empty"
+  - ❌ chilling (torpor, the thaw, lifeforms kept out, coolant running out) and valve recharge are covered by unit tests (game.test.ts) and used by the playthrough; no journey chills a room.
   - ❌ radiation, the decoy and a lifeform stopped at a closed door are covered by unit tests only (game.test.ts covers doors; radiation and the decoy have none).
 - **Drydock and hops.** Undocking reaches the drydock, which shows the three drones side by side as blueprints (role, armour shells, thrusters, MK2, damage, lost), and where scrap buys repairs, rebuilds, upgrades and fuel; HOP flies to the next, harder site. RENAME gives a drone a new call sign of 3 to 8 characters there or during a boarding, and the name is saved with the contract (unit tested in game.test.ts and save.test.ts).
   - ✅ campaign › "Undocking reaches the drydock"

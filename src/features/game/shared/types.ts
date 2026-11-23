@@ -51,6 +51,8 @@ export interface Room extends Box {
 	rad: boolean;
 	purge: boolean;
 	purgeUsed: boolean;
+	recharge: number;
+	cold: number;
 	radWarn: boolean;
 }
 
@@ -166,6 +168,8 @@ export interface TutorialStep {
 	text: string;
 	done: (mission: Mission) => boolean;
 	target: Target | null;
+	/** What changes on the hulk as the step comes up, with the line that says so. */
+	begin?: (mission: Mission) => string;
 }
 
 export interface Tutorial {
@@ -185,6 +189,7 @@ export interface Mission extends Ship {
 	fx: Fx[];
 	lure: Lure | null;
 	motionCd: number;
+	coolant: number;
 	suspect: Map<number, number>;
 	end: "undock" | "lost" | null;
 	undockArm: boolean;

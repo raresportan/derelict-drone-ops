@@ -1,5 +1,5 @@
 import type { Rng } from "./rng.ts";
-import { nameProblem } from "./rules.ts";
+import { CHILL, nameProblem, PURGE_RECHARGE } from "./rules.ts";
 import { killDrone, SUSPECT_SECONDS } from "./sim.ts";
 import type { Drone, DroneSpec, LogKind, Mission, Sink } from "./types.ts";
 import { doorByName, findPath, nodeName, roomByNum, slot, toWaypoints } from "./world.ts";
@@ -12,7 +12,8 @@ export const MISSION_HELP: readonly [string, LogKind][] = [
 	["  read <drone>            read a powered terminal in the drone's room (3 s); logs go to the archive", "note"],
 	["  motion                  WREN (1) scans for lifeforms through walls", "note"],
 	["  lure 3                  BUOY (3) sounds a decoy; lifeforms come to it", "note"],
-	["  purge <room>            fire a surveyed purge valve — kills everything inside, once", "note"],
+	[`  purge <room>            fire a surveyed purge valve — kills everything inside; recharges in ${PURGE_RECHARGE} s`, "note"],
+	[`  chill <room>            vent coolant into a drone's room or the next one: lifeforms there go torpid for ${CHILL.seconds} s (${CHILL.charges} a boarding)`, "note"],
 	["  rename <drone> <name>   give a drone a new call sign       rename 1 kestrel", "note"],
 	["  stop <drones>   status   undock   labels   sound   clear   menu", "note"],
 	["Cargo only counts once a drone brings it into the dock. Drones left aboard at UNDOCK are lost.", "loot"],
@@ -21,7 +22,7 @@ export const MISSION_HELP: readonly [string, LogKind][] = [
 export const ALIAS: Record<string, string> = {
 	n: "nav", navigate: "nav", go: "nav", move: "nav", o: "open", c: "close", g: "gather", m: "motion", scan: "motion", l: "lure", p: "purge", vent: "purge",
 	s: "stop", st: "status", "?": "help", h: "help", cls: "clear", label: "labels", icons: "labels", leave: "undock", fix: "repair", build: "rebuild", up: "upgrade",
-	quit: "menu", title: "menu", armor: "armour", rd: "read", hop: "jump", launch: "jump",
+	quit: "menu", title: "menu", freeze: "chill", cool: "chill", coolant: "chill", armor: "armour", rd: "read", hop: "jump", launch: "jump",
 };
 
 /** The drone ids named in `words` (numbers, names, or "all"), and the words left over. */
@@ -271,13 +272,14 @@ function purge(h: MissionHost, args: string[]): void {
 		sink.log(`No room ${a}.`, "warn");
 		return;
 	}
-	const refusal = !r.seen ? "not surveyed — valve status unknown" : !r.purge ? "has no purge valve" : r.purgeUsed ? "valve already spent" : null;
+	const refusal = !r.seen ? "not surveyed — valve status unknown" : !r.purge ? "has no purge valve" : r.purgeUsed ? `valve recharging — ready in ${Math.ceil(r.recharge)} s` : null;
 	if (refusal !== null) {
 		sink.log(`r${r.num} ${refusal}.`, "warn");
 		sink.sound("err");
 		return;
 	}
 	r.purgeUsed = true;
+	r.recharge = PURGE_RECHARGE;
 	m.fx.push({ type: "flash", x: r.cx, y: r.cy, room: i, t: 0, max: 1.6 });
 	sink.sound("boom");
 	const killed = m.creatures.filter((c) => c.alive && c.node === i);
@@ -286,9 +288,42 @@ function purge(h: MissionHost, args: string[]): void {
 	sink.log(`PURGE r${r.num}: ${killed.length} biological signature${killed.length === 1 ? "" : "s"} neutralised.`, killed.length ? "ok" : "note");
 	if (m.tutorial !== null && killed.length === 0) {
 		r.purgeUsed = false;
-		sink.log("The room was empty. Training valves recharge; in a real hulk that valve would be spent. Wait for the lifeform to arrive.", "warn");
+		r.recharge = 0;
+		sink.log(`The room was empty. Training valves recharge at once; a real one takes ${PURGE_RECHARGE} s. Wait for the lifeform to arrive.`, "warn");
 	}
 	for (const d of m.drones.filter((x) => x.alive && x.node === i)) killDrone(m, d, "caught in the purge", sink);
+}
+
+function chill(h: MissionHost, args: string[]): void {
+	const { m, sink } = h;
+	const a = args[0];
+	if (a === undefined || !/^r\d+$/.test(a)) {
+		sink.log("Usage: chill <room>   e.g.  chill r7", "warn");
+		sink.sound("err");
+		return;
+	}
+	const i = roomByNum(m, Number(a.slice(1)));
+	const r = m.rooms[i];
+	if (r === undefined) {
+		sink.log(`No room ${a}.`, "warn");
+		return;
+	}
+	if (m.coolant <= 0) {
+		sink.log("Coolant spent. The hopper carries more next boarding.", "warn");
+		sink.sound("err");
+		return;
+	}
+	const beside = m.drones.find((d) => d.alive && (d.node === i || m.adj[d.node]!.some((link) => link.to === i)));
+	if (beside === undefined) {
+		sink.log(`r${r.num}: no drone in it or next to it to crack a coolant line.`, "warn");
+		sink.sound("err");
+		return;
+	}
+	m.coolant--;
+	r.cold = CHILL.seconds;
+	for (const c of m.creatures) if (c.alive && c.node === i) c.path = [];
+	sink.log(`Drone ${beside.id} vents coolant into r${r.num}: frozen for ${CHILL.seconds} s. Lifeforms there go torpid. ${m.coolant} charge${m.coolant === 1 ? "" : "s"} left.`, "ok");
+	sink.sound("static");
 }
 
 function status(h: MissionHost): void {
@@ -304,6 +339,8 @@ function status(h: MissionHost): void {
 		);
 	}
 	sink.log(`  open doors: ${m.doors.filter((d) => d.open).map((d) => d.name).join(" ") || "none"}`, "note");
+	const frozen = m.rooms.filter((r) => r.cold > 0).map((r) => `r${r.num} ${Math.ceil(r.cold)} s`);
+	sink.log(`  coolant ${m.coolant}/${CHILL.charges}${frozen.length > 0 ? ` · frozen: ${frozen.join(", ")}` : ""}`, "note");
 	const known = m.rooms.filter((r) => r.seen && r.items.length > 0).map((r) => `r${r.num}(${r.items.map((i) => (i.kind === "fuel" ? "fuel" : i.v)).join("+")})`);
 	if (known.length > 0) sink.log(`  known salvage: ${known.join(" ")}`, "loot");
 }
@@ -385,6 +422,8 @@ export function missionCommand(h: MissionHost, cmd: string, args: string[], word
 		}
 		case "status":
 			return status(h);
+		case "chill":
+			return chill(h, args);
 		case "undock": {
 			const away = m.drones.filter((d) => d.alive && d.node !== m.dock);
 			if (away.length > 0 && !m.undockArm) {
