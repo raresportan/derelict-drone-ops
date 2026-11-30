@@ -1,5 +1,6 @@
 import { Game, type SaveStore } from "../../game/shared/index.ts";
 import { Beeper } from "./audio.ts";
+import { Glitch } from "./glitch.ts";
 import { Panels } from "./panels.ts";
 import { Screens } from "./screens.ts";
 import { Soundscape } from "./soundscape.ts";
@@ -16,6 +17,7 @@ export function mountConsole(doc: Document, saves: SaveStore): Game {
 	const terminal = new Terminal(out, beeper, reduced);
 	const game = new Game(terminal, saves);
 	const screens = new Screens(canvas);
+	const glitch = new Glitch(doc, canvas, beeper, reduced);
 	const history: string[] = [];
 	let recall = 0;
 
@@ -87,6 +89,7 @@ export function mountConsole(doc: Document, saves: SaveStore): Game {
 		game.tick(dt);
 		terminal.pump(now);
 		screens.draw(game, dt, now);
+		glitch.update(game, dt);
 		panels.update(game, now);
 		soundscape.update(game, now);
 		requestAnimationFrame(frame);

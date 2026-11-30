@@ -68,6 +68,7 @@ const RECIPES: Partial<Record<Sound, readonly Layer[]>> = {
 	],
 	hum: [tone("sine", 55, { attack: 1.2, hold: 5, decay: 1.3, volume: 0.03 }), tone("sine", 110, { attack: 1.2, hold: 5, decay: 1.3, volume: 0.012 })],
 	static: [hiss({ attack: 0.01, hold: 0.3, decay: 0.5, volume: 0.07, filter: ["highpass", 1800], space: 0.3 })],
+	glitch: [hiss({ attack: 0.003, hold: 0.05, decay: 0.14, volume: 0.045, filter: ["bandpass", 2600, 1.4], space: 0.15 }), tone("square", 120, { decay: 0.09, volume: 0.008 })],
 	rumble: [hiss({ attack: 0.8, hold: 2.2, decay: 1, volume: 0.1, filter: ["lowpass", 140], space: 0.2 })],
 };
 

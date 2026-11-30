@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { askedCommand, type Best, type Campaign, CAST_OFF, DELIVERY_PAY, difficulty, FINAL_SITE, findPath, Game, type LogKind, CHILL, PRICE, PURGE_RECHARGE, lureReach, torpid, READ_SECONDS, roomThreat, type SaveStore, seeded, type Sink, type Sound, START_FUEL, SUSPECT_SECONDS, type Typing } from "../src/features/game/shared/index.ts";
+import { tension } from "../src/features/console/client/glitch.ts";
 import { mix } from "../src/features/console/client/soundscape.ts";
 
 class Recorder implements Sink {
@@ -549,4 +550,27 @@ test("the intro chimes, types slowly, cuts hard to SIGNAL LOST, shows the crust,
 	assert.equal(game.intro!.scene, "section");
 	run(game, 10);
 	assert.ok(sink.sounds.includes("rumble") && sink.sounds.includes("boom"));
+});
+
+test("the screen's tension rises as lifeforms close in, and a frozen one barely counts", () => {
+	const { game } = setup();
+	game.command("2");
+	const m = game.mission!, wren = m.drones[0]!, c = m.creatures[0]!;
+	for (const other of m.creatures) other.alive = false;
+	const quiet = tension(m);
+	assert.ok(quiet > 0 && quiet < 0.2, `a quiet boarding glitches rarely: ${quiet}`);
+	Object.assign(wren, { node: m.start, path: [], state: "IDLE" });
+	m.suspect.set(m.start, SUSPECT_SECONDS);
+	const sensed = tension(m);
+	assert.ok(sensed > quiet, "a lifeform sensed nearby raises it");
+	const far = m.rooms.findIndex((_, i) => i !== m.start && !m.adj[m.start]!.some((l) => l.to === i));
+	Object.assign(c, { alive: true, vis: true, node: far });
+	const seen = tension(m);
+	Object.assign(c, { node: m.start });
+	const close = tension(m);
+	assert.ok(sensed < seen && seen < close && close <= 1, `in sight, then in WREN's room: ${seen} < ${close}`);
+	m.rooms[m.start]!.cold = CHILL.seconds;
+	assert.ok(tension(m) < close, "torpid in a frozen room, it eases off");
+	m.end = "undock";
+	assert.equal(tension(m), 0, "nothing once the hopper casts off");
 });

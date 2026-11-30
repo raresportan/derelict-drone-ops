@@ -122,6 +122,15 @@ body{
   animation:roll 9s linear infinite}
 @keyframes roll{to{transform:translateY(560%)}}
 .alarm .roll::before{animation-duration:4s}
+/* ---- glitch: a burst of lost sync, set by glitch.ts ---- */
+#screen.glitch{transform:translateX(var(--gx,0)) skewX(var(--gk,0));filter:brightness(var(--gb,1)) contrast(1.15)}
+#screen.glitch *{text-shadow:var(--ga,0) 0 0 rgba(255,42,20,.8),calc(var(--ga,0) * -1) 0 0 rgba(255,210,122,.6)!important}
+#screen.glitch #map{filter:drop-shadow(var(--ga,0) 0 0 rgba(255,42,20,.55))}
+#screen::after{content:"";position:absolute;left:-3%;right:-3%;top:var(--gt,0);height:var(--gh,0);display:none;pointer-events:none;z-index:5;
+  transform:translateX(var(--gd,0));mix-blend-mode:screen;
+  background:repeating-linear-gradient(to bottom,rgba(255,176,0,.16) 0,rgba(255,176,0,.04) 2px,rgba(255,210,122,.22) 3px,rgba(255,176,0,.02) 5px);
+  box-shadow:0 -1px 0 rgba(255,210,122,.35),0 1px 0 rgba(10,6,0,.8)}
+#screen.glitch::after{display:block}
 .vig{background:radial-gradient(ellipse 78% 72% at 50% 50%,rgba(0,0,0,0) 64%,rgba(0,0,0,.36) 89%,rgba(0,0,0,.7) 100%);
   box-shadow:inset 0 0 50px 14px rgba(0,0,0,.7),inset 0 0 6px 2px #000}
 .glare{background:radial-gradient(ellipse 34% 24% at 20% 12%,rgba(255,226,180,.05),rgba(255,226,180,0) 70%),
